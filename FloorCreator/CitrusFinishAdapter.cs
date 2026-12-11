@@ -17,9 +17,10 @@ namespace FloorCreator
             """
             {
                 "ids": "Explicit Revit Room IDs in the active project.",
+                "typeFromRoomSource": "roomKeyScheduleRowName",
                 "options": {
                     "floorTypeId": "Existing host FloorType ID. Model parameter must equal Пол or Полы. Omit with typeFromRoom=true.",
-                    "typeFromRoom": "Boolean, default false. Match each room's Floor Finish exactly to one existing type mark.",
+                    "typeFromRoom": "Boolean, default false. Match the selected АР_ТипПола_Ключ key schedule row name exactly to one existing floor type mark (WINDOW_TYPE_ID).",
                     "offsetMm": "Required signed top-of-floor offset from room level, in mm.",
                     "fillDoorPatches": "Boolean, default false. Include door threshold profiles.",
                     "doorPhaseFilterId": "Optional existing PhaseFilter ID for threshold processing."
@@ -109,21 +110,10 @@ namespace FloorCreator
             }
             if (request.HasOption("floorTypeId"))
                 throw new ArgumentException("Передайте floorTypeId или typeFromRoom=true, но не оба параметра.");
-            var marks = new FilteredElementCollector(request.Host).OfClass(typeof(FloorType))
-                .OfCategory(BuiltInCategory.OST_Floors).WhereElementIsElementType().Cast<FloorType>().Where(IsFinishType)
-                .ToLookup(t => t.get_Parameter(BuiltInParameter.WINDOW_TYPE_ID)?.AsString(), StringComparer.Ordinal);
-            var result = new Dictionary<ElementId, FloorType>();
-            foreach (var room in rooms)
-            {
-                var mark = room.get_Parameter(BuiltInParameter.ROOM_FINISH_FLOOR)?.AsString();
-                if (string.IsNullOrWhiteSpace(mark))
-                    throw new ArgumentException("У помещения " + room.Id + " не заполнен параметр отделки пола.");
-                var candidates = marks[mark].Take(2).ToArray();
-                if (candidates.Length != 1)
-                    throw new ArgumentException("Для помещения " + room.Id + " требуется один существующий тип с маркой «" + mark + "». Укажите floorTypeId явно.");
-                result.Add(room.Id, candidates[0]);
-            }
-            return result;
+            using var collector = new FilteredElementCollector(request.Host);
+            var types = collector.OfClass(typeof(FloorType))
+                .OfCategory(BuiltInCategory.OST_Floors).WhereElementIsElementType().Cast<FloorType>().Where(IsFinishType);
+            return RoomFloorTypeResolver.Resolve(request.Host, rooms, types);
         }
 
         private static bool IsFinishType(FloorType type)

@@ -333,9 +333,9 @@ namespace FloorCreator
             }
             else if (floorCreationOptionSelectedName == "rbt_CreateFromParameter")
             {
+                List<Room> roomList;
                 if (inRoomsSelectedName == "rbt_InSelected")
                 {
-                    List<Room> roomList = new List<Room>();
                     roomList = GetRoomsFromCurrentSelection(doc, sel);
                     if (roomList.Count == 0)
                     {
@@ -355,7 +355,36 @@ namespace FloorCreator
                             roomList.Add(doc.GetElement(roomRef) as Room);
                         }
                     }
-                    //List<Room> skippedRoomsList = new List<Room>();
+                }
+                else if (inRoomsSelectedName == "rbt_InWholeProject")
+                {
+                    roomList = new FilteredElementCollector(doc)
+                        .OfCategory(BuiltInCategory.OST_Rooms)
+                        .OfClass(typeof(SpatialElement))
+                        .WhereElementIsNotElementType()
+                        .Cast<Room>()
+                        .Where(r => Math.Round(r.Area, 6) != 0)
+                        .ToList();
+                }
+                else
+                {
+                    return Result.Cancelled;
+                }
+
+                Dictionary<ElementId, FloorType> typesByRoom;
+                try
+                {
+                    var enclosedRooms = roomList.Where(room => room.Level != null && room.Area > 0);
+                    typesByRoom = RoomFloorTypeResolver.Resolve(doc, enclosedRooms, floorTypesList);
+                }
+                catch (ArgumentException error)
+                {
+                    TaskDialog.Show("Создание пола", error.Message);
+                    return Result.Cancelled;
+                }
+
+                if (inRoomsSelectedName == "rbt_InSelected")
+                {
                     using (TransactionGroup transGroup = new TransactionGroup(doc))
                     {
                         using (Transaction t = new Transaction(doc))
@@ -415,10 +444,7 @@ namespace FloorCreator
                                     }
                                 }
 
-                                FloorType typeFromParameter = floorTypesList
-                                    .FirstOrDefault(ft => !string.IsNullOrEmpty(ft.get_Parameter(BuiltInParameter.WINDOW_TYPE_ID).AsString()) &&
-                                    ft.get_Parameter(BuiltInParameter.WINDOW_TYPE_ID).AsString() == room.get_Parameter(BuiltInParameter.ROOM_FINISH_FLOOR).AsString());
-                                if (typeFromParameter != null)
+                                if (typesByRoom.TryGetValue(room.Id, out FloorType typeFromParameter))
                                 {
                                     if (deleteOldFloors)
                                     {
@@ -575,15 +601,6 @@ namespace FloorCreator
                 }
                 else if (inRoomsSelectedName == "rbt_InWholeProject")
                 {
-                    List<Room> roomList = new FilteredElementCollector(doc)
-                        .OfCategory(BuiltInCategory.OST_Rooms)
-                        .OfClass(typeof(SpatialElement))
-                        .WhereElementIsNotElementType()
-                        .Cast<Room>()
-                        .Where(r => Math.Round(r.Area, 6) != 0)
-                        .ToList();
-
-                    //List<Room> skippedRoomsList = new List<Room>();
                     using (TransactionGroup transGroup = new TransactionGroup(doc))
                     {
                         using (Transaction t = new Transaction(doc))
@@ -644,10 +661,7 @@ namespace FloorCreator
                                     }
                                 }
 
-                                FloorType typeFromParameter = floorTypesList
-                                    .FirstOrDefault(ft => !string.IsNullOrEmpty(ft.get_Parameter(BuiltInParameter.WINDOW_TYPE_ID).AsString()) &&
-                                    ft.get_Parameter(BuiltInParameter.WINDOW_TYPE_ID).AsString() == room.get_Parameter(BuiltInParameter.ROOM_FINISH_FLOOR).AsString());
-                                if (typeFromParameter != null)
+                                if (typesByRoom.TryGetValue(room.Id, out FloorType typeFromParameter))
                                 {
                                     if (deleteOldFloors)
                                     {

@@ -5,6 +5,7 @@
 	<BaseOutputPath></BaseOutputPath>
   </PropertyGroup>
 	<ItemGroup>
+		<Compile Include="../FloorCreator/RoomFloorTypeResolver.cs" Link="RoomFloorTypeResolver.cs" />
 		<Resource Include="Resources\citrus.ico" />
 	</ItemGroup>
 	<ItemGroup>
